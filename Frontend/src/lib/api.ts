@@ -1,5 +1,14 @@
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080'
 
+export interface Faq {
+  id: string
+  question: string
+  answer: string
+  sort_order: number
+  is_visible?: boolean
+  created_at?: string
+}
+
 export interface InvitationContent {
   couple_names: string
   event_date: string
@@ -8,6 +17,16 @@ export interface InvitationContent {
   venue_address: string
   story_blurb: string | null
   hero_image_url: string | null
+  venue_lat: number | null
+  venue_lng: number | null
+  venue_place_id: string | null
+  event_start_time: string | null
+  event_end_time: string | null
+  duitnow_qr_url: string | null
+  angpao_note: string | null
+  show_going_count: boolean
+  faqs?: Faq[]
+  going_count?: number | null
 }
 
 export interface InviteKey {
@@ -92,6 +111,34 @@ export const api = {
   getAdminInvitation: () => request<InvitationContent>('/api/admin/invitation'),
   updateInvitation: (fields: Partial<InvitationContent>) =>
     request<void>('/api/admin/invitation', { method: 'PUT', body: JSON.stringify(fields) }),
+
+  // Admin — FAQs
+  getFaqs: () => request<Faq[]>('/api/admin/faqs'),
+  createFaq: (question: string, answer: string) =>
+    request<Faq>('/api/admin/faqs', { method: 'POST', body: JSON.stringify({ question, answer }) }),
+  updateFaq: (id: string, fields: Partial<Pick<Faq, 'question' | 'answer' | 'is_visible' | 'sort_order'>>) =>
+    request<void>(`/api/admin/faqs/${id}`, { method: 'PUT', body: JSON.stringify(fields) }),
+  deleteFaq: (id: string) =>
+    request<void>(`/api/admin/faqs/${id}`, { method: 'DELETE' }),
+
+  // Admin — image upload (multipart; do not set Content-Type manually)
+  uploadImage: async (file: File): Promise<{ url: string }> => {
+    const formData = new FormData()
+    formData.append('file', file)
+    const token = localStorage.getItem('wedding_admin_token')
+    const res = await fetch(`${API_URL}/api/admin/upload`, {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: formData,
+    })
+    if (res.status === 401) {
+      localStorage.removeItem('wedding_admin_token')
+      localStorage.removeItem('wedding_admin_email')
+    }
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error || 'Upload failed')
+    return data as { url: string }
+  },
 
   // Session helpers
   saveSession: (token: string, email: string): void => {

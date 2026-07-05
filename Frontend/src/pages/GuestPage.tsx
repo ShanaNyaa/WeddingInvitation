@@ -2,6 +2,12 @@ import { useEffect, useState } from 'react'
 import { api, InvitationContent } from '../lib/api'
 import { useTheme } from '../hooks/useTheme'
 import RsvpSection from '../components/guest/RsvpSection'
+import CountdownTimer from '../components/guest/CountdownTimer'
+import VenueMap from '../components/guest/VenueMap'
+import AddToCalendar from '../components/guest/AddToCalendar'
+import EAngpaoSection from '../components/guest/EAngpaoSection'
+import FaqSection from '../components/guest/FaqSection'
+import GoingCounter from '../components/guest/GoingCounter'
 import { Separator } from '@/components/ui/separator'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -102,36 +108,85 @@ export default function GuestPage() {
           ✦
         </p>
 
+        {/* Countdown */}
+        {content.event_date && (
+          <div className="animate-fade-in-up" style={{ animationDelay: '0.1s' }}>
+            <CountdownTimer eventDate={content.event_date} startTime={content.event_start_time} />
+          </div>
+        )}
+
         {/* Date & Time */}
-        <section className="animate-fade-in-up" style={{ animationDelay: '0.1s' }}>
+        <section className="animate-fade-in-up" style={{ animationDelay: '0.2s' }}>
           <p className="text-sm text-muted-foreground">Date &amp; Time</p>
           <p className="text-lg mt-1">
             {formattedDate} &mdash; {content.event_time}
           </p>
+          <div className="mt-4">
+            <AddToCalendar
+              event={{
+                title: content.couple_names,
+                eventDate: content.event_date,
+                startTime: content.event_start_time,
+                endTime: content.event_end_time,
+                location: [content.venue_name, content.venue_address].filter(Boolean).join(', '),
+                description: `You're invited to celebrate the wedding of ${content.couple_names}.`,
+              }}
+            />
+          </div>
         </section>
 
         <Separator />
 
         {/* Venue */}
-        <section className="animate-fade-in-up" style={{ animationDelay: '0.2s' }}>
+        <section className="animate-fade-in-up" style={{ animationDelay: '0.3s' }}>
           <p className="text-sm text-muted-foreground">Venue</p>
           <p className="text-lg mt-1">{content.venue_name}</p>
           <p className="text-sm text-muted-foreground mt-0.5">{content.venue_address}</p>
+          {content.venue_lat != null && content.venue_lng != null && (
+            <div className="mt-4">
+              <VenueMap lat={content.venue_lat} lng={content.venue_lng} venueName={content.venue_name} />
+            </div>
+          )}
         </section>
 
         {/* Our Story */}
         {content.story_blurb && (
           <>
             <Separator />
-            <section className="animate-fade-in-up" style={{ animationDelay: '0.3s' }}>
+            <section className="animate-fade-in-up" style={{ animationDelay: '0.4s' }}>
               <p className="text-sm text-muted-foreground">Our Story</p>
               <p className="text-base mt-1 leading-relaxed">{content.story_blurb}</p>
             </section>
           </>
         )}
 
+        {/* e-Angpao */}
+        {content.duitnow_qr_url && (
+          <>
+            <Separator />
+            <section className="animate-fade-in-up" style={{ animationDelay: '0.4s' }}>
+              <p className="text-sm text-muted-foreground mb-4">Send Your Blessing</p>
+              <EAngpaoSection qrUrl={content.duitnow_qr_url} note={content.angpao_note} />
+            </section>
+          </>
+        )}
+
+        {/* FAQ */}
+        {content.faqs && content.faqs.length > 0 && (
+          <>
+            <Separator />
+            <section className="animate-fade-in-up" style={{ animationDelay: '0.4s' }}>
+              <p className="text-sm text-muted-foreground mb-4">Frequently Asked Questions</p>
+              <FaqSection faqs={content.faqs} />
+            </section>
+          </>
+        )}
+
+        <Separator />
+
         {/* RSVP */}
-        <div className="animate-fade-in-up" style={{ animationDelay: content.story_blurb ? '0.4s' : '0.3s' }}>
+        <div className="animate-fade-in-up space-y-4" style={{ animationDelay: '0.5s' }}>
+          <GoingCounter count={content.going_count} />
           <Card>
             <CardContent className="p-6">
               <RsvpSection />

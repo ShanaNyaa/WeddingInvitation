@@ -1,7 +1,7 @@
 # PROJECT_BRIEF.md — WeddingInvitation
 
 > Single source of truth. Update this file at the end of every session.
-> Last updated: 2026-06-14
+> Last updated: 2026-07-05
 
 ---
 
@@ -17,8 +17,8 @@ A private wedding invitation web app. Guests view the invitation and RSVP using 
 
 | Layer | Technology |
 |-------|-----------|
-| Frontend | Vite + React.js (TypeScript / TSX) |
-| Styling | Tailwind CSS v4 |
+| Frontend | Vite + React 19 (TypeScript / TSX) |
+| Styling | Tailwind CSS v4 + shadcn/ui |
 | API Client | `fetch`-based (`src/lib/api.ts`) |
 | Backend API | Express.js (Node.js, port 8080) |
 | Auth | Supabase Auth (proxied through backend) |
@@ -43,7 +43,8 @@ WeddingInvitation/
 │   ├── sprint-4/             plan.md, progress.md
 │   ├── sprint-5/             plan.md, progress.md
 │   ├── sprint-6/             plan.md, progress.md
-│   └── sprint-7/             plan.md, progress.md
+│   ├── sprint-7/             plan.md, progress.md
+│   └── sprint-8/             plan.md, progress.md
 ├── .env.local                ← not committed, see .env.local.example
 ├── .env.local.example
 ├── Backend/
@@ -51,19 +52,20 @@ WeddingInvitation/
 │   ├── package.json
 │   ├── src/
 │   │   ├── index.js           ← Express entry (port 8080)
-│   │   ├── lib/supabase.js    ← service-role Supabase client
+│   │   ├── lib/supabase.js    ← service-role Supabase client + Storage upload helper
 │   │   ├── middleware/auth.js ← JWT Bearer auth middleware
 │   │   └── routes/
 │   │       ├── public.js      ← /api/invitation, /api/rsvp/*
 │   │       ├── auth.js        ← /api/auth/*
-│   │       └── admin.js       ← /api/admin/* (protected)
+│   │       └── admin.js       ← /api/admin/* (protected: keys, rsvps, invitation, faqs, upload)
 │   └── supabase/
 │       └── migrations/
 │           ├── 001_create_invitation_content.sql
 │           ├── 002_create_invite_keys.sql
 │           ├── 003_create_rsvp_guests.sql
 │           ├── 004_rls_policies.sql
-│           └── 005_seed_invitation_content.sql
+│           ├── 005_seed_invitation_content.sql
+│           └── 006_sprint8_guest_features.sql
 └── Frontend/
     ├── Dockerfile
     ├── package.json
@@ -76,13 +78,15 @@ WeddingInvitation/
     └── src/
         ├── App.tsx             ← routing (BrowserRouter)
         ├── main.tsx
-        ├── index.css           ← Tailwind v4 + shadcn CSS variable theme tokens
+        ├── index.css           ← Tailwind v4 + shadcn CSS variable theme tokens + gmp-place-autocomplete theming
         ├── vite-env.d.ts       ← Vite env type declarations
         ├── hooks/
         │   └── useTheme.ts     ← dark/light toggle, reads localStorage, toggles `dark` on <html>
         ├── lib/
         │   ├── api.ts          ← ALL backend calls go through here (typed)
-        │   └── keyUtils.ts     ← generateSecretKey() (now also in backend)
+        │   ├── keyUtils.ts     ← generateSecretKey() (now also in backend)
+        │   ├── eventDateTime.ts ← KL (+08:00) event start/end helper
+        │   └── calendar.ts     ← Google Calendar link + .ics builder
         ├── pages/
         │   ├── GuestPage.tsx
         │   ├── AdminLoginPage.tsx
@@ -91,13 +95,22 @@ WeddingInvitation/
             ├── ProtectedRoute.tsx
             ├── ui/             ← shadcn/ui primitives (auto-generated, do not hand-edit)
             │   └── (button, input, label, card, badge, alert, alert-dialog,
-            │      table, tabs, textarea, separator, sonner)
+            │      table, tabs, textarea, separator, sonner, accordion, switch)
             ├── admin/
             │   ├── InviteKeysPanel.tsx
             │   ├── RsvpsPanel.tsx
-            │   └── EditInvitationPanel.tsx
+            │   ├── EditInvitationPanel.tsx
+            │   ├── FaqPanel.tsx
+            │   ├── ImageUpload.tsx
+            │   └── VenuePicker.tsx      ← Google Places PlaceAutocompleteElement
             └── guest/
-                └── RsvpSection.tsx
+                ├── RsvpSection.tsx
+                ├── CountdownTimer.tsx
+                ├── VenueMap.tsx
+                ├── AddToCalendar.tsx
+                ├── EAngpaoSection.tsx
+                ├── FaqSection.tsx
+                └── GoingCounter.tsx
 ```
 
 ---
@@ -115,7 +128,27 @@ WeddingInvitation/
 | venue_address | text |
 | story_blurb | text |
 | hero_image_url | text |
+| venue_lat | double precision (nullable) |
+| venue_lng | double precision (nullable) |
+| venue_place_id | text (nullable) |
+| event_start_time | time (nullable; seed 10:00) |
+| event_end_time | time (nullable; seed 13:00) |
+| duitnow_qr_url | text (nullable) |
+| angpao_note | text (nullable) |
+| show_going_count | boolean (default false) |
 | updated_at | timestamptz (auto) |
+
+### `faqs`
+| Column | Type |
+|--------|------|
+| id | uuid PK (default gen_random_uuid) |
+| question | text NOT NULL |
+| answer | text NOT NULL |
+| sort_order | integer NOT NULL (default 0) |
+| is_visible | boolean NOT NULL (default true) |
+| created_at | timestamptz (default now) |
+
+RLS: anon `SELECT` where `is_visible = true`; full CRUD via service role (backend admin routes).
 
 ### `invite_keys`
 | Column | Type |
@@ -166,6 +199,7 @@ Atomic guest insert + seat counter increment. Raises `invalid_key` or `seats_exc
 - Admin JWT stored in `localStorage` (`wedding_admin_token` + `wedding_admin_email`); cleared on logout or 401
 - Admin account created once via Supabase dashboard → Authentication → Users
 - Dark/light theme toggle on both guest page and admin dashboard; preference stored in `localStorage` (`wedding_theme`); `useTheme.ts` hook manages state; `index.html` blocking script prevents FOUC
+- React 19: `ref` can be passed as a plain prop on function components — no `forwardRef` needed for new components
 
 ---
 
@@ -182,8 +216,26 @@ All sprints complete and verified end-to-end.
 | Sprint 5 | TypeScript migration + `@` path alias — prerequisite for shadcn/ui | ✅ Done |
 | Sprint 6 | shadcn/ui integration (all panels) + dark/light theme toggle | ✅ Done |
 | Sprint 7 | UI modernisation + responsive design — hero redesign, mobile layout, admin panel polish | ✅ Done |
+| Sprint 8 | Guest experience essentials — countdown, venue map + directions, add-to-calendar, DuitNow e-angpao, FAQ, going counter, admin venue picker | ✅ Done |
 
 The app is fully functional locally. Not yet deployed to a public host.
+
+**Sprint 8 key changes:**
+- Migration `006_sprint8_guest_features.sql`: additive `invitation_content` columns + `faqs` table + RLS + hidden starter FAQ seeds
+- Backend: extended `GET /api/invitation` (new fields, visible `faqs`, opt-in `going_count`); extended `PUT /api/admin/invitation`; FAQ CRUD (`/api/admin/faqs`); image upload (`POST /api/admin/upload` via `multer` → Supabase Storage `invitation-assets`)
+- Guest sections auto-appear based on data presence: `CountdownTimer`, `VenueMap` (keyless embed + Google/Waze/Apple), `AddToCalendar` (Google link + `.ics`), `EAngpaoSection`, `FaqSection` (shadcn `accordion`), `GoingCounter`
+- Shared KL-timezone helper `src/lib/eventDateTime.ts` + `src/lib/calendar.ts`
+- Admin: `VenuePicker` (Google Places `PlaceAutocompleteElement`, graceful fallback to manual lat/lng), extended `EditInvitationPanel` (times, e-angpao, options), new FAQ tab + `FaqPanel`, reusable `ImageUpload`
+- New shadcn primitives: `accordion`, `switch`
+- Migration + Storage bucket + RLS applied and Playwright-tested end-to-end (countdown, calendar UTC conversion, venue map/directions, FAQ CRUD + guest accordion, DuitNow QR upload → Storage → guest render, going counter, Google Places autocomplete → auto-filled coords flowing through to map/calendar/directions). See `docs/sprint-8/progress.md` for full test log.
+- Google Maps Platform key created (billing enabled, Maps JavaScript API + "Places API (New)", referrer + API restricted) and verified working end-to-end in the admin venue picker.
+- `VenuePicker` migrated from the deprecated `google.maps.places.Autocomplete` class to the current `PlaceAutocompleteElement` widget (per Google's deprecation notice), which required enabling "Places API (New)" separately from the legacy "Places API".
+- Dark mode fix: the `PlaceAutocompleteElement` widget (a real custom element/shadow DOM) follows OS `prefers-color-scheme` by default — re-themed via `--gmp-mat-color-*` custom property overrides + explicit `color-scheme` in `index.css` to match the site's manual light/dark toggle instead.
+
+**Sprint 8 post-review fixes:**
+- **React 19 upgrade:** `react`/`react-dom`/`@types/react`/`@types/react-dom` bumped 18.3.1 → `^19.2.7`. All deps (`radix-ui`, `next-themes`, `react-router-dom` v6) confirmed compatible; `Button` simplified to a plain function component (no longer needs `forwardRef` to pass DOM refs in React 19), which also fixed a "Function components cannot be given refs" console warning triggered by `asChild` usage inside `AlertDialogTrigger`.
+- **Real "Maps failed to load" bug fixed:** previously assumed to be a React StrictMode double-invoke artifact, but was actually an intermittent race where a plain `<script src="...">` tag's `onload` fired before Google's async init finished attaching `google.maps.importLibrary`. Fixed by switching `VenuePicker`'s loader to Google's official inline bootstrap-loader snippet.
+- **Search widget shape/hover theming:** wired additional `google.maps.CSSProperties` tokens (`--gmp-button-border-radius`, `--gmp-card-border-radius`, `--gmp-mat-color-neutral-container`) to the project's `--radius-lg`/`--accent` tokens so the venue search input matches shadcn's shape and hover colors (dropdown corner rounding has a known minor limitation — see `docs/sprint-8/progress.md`).
 
 **Sprint 7 key changes:**
 - Full-bleed hero with `bg-gradient-to-t` overlay; couple name (`font-light tracking-wide`) + formatted date rendered on top
@@ -206,14 +258,13 @@ Rough priority order — none committed yet:
 | # | Enhancement | Notes |
 |---|-------------|-------|
 | A | **Production deployment** | Deploy frontend (Vercel/Netlify) + backend (Railway/Render/Fly.io); point to live Supabase project |
-| B | **Hero image upload** | Replace URL input with direct file upload to Supabase Storage |
+| B | **Hero image upload** | Reuse the Sprint 8 `ImageUpload` + `/api/admin/upload` route (already generic) to replace the hero URL field with direct upload |
 | C | **WhatsApp share button** | One-tap share of invite key + invitation link for each family row |
-| D | **RSVP edit / cancellation** | Allow guests to update or cancel registration before a cutoff date |
-| E | **Admin export** | Download full RSVP list as CSV |
+| D | **Sprint 9 — RSVP intelligence** | Guest decline flow ("Can't make it") + analytics dashboard (attending vs declined, response rate, seats filled) + CSV export |
+| E | **Sprint 10 — Localization & accessibility** | EN/MS toggle (react-i18next) + bilingual content strategy + full a11y audit |
 | F | **Multiple events** | Support more than one wedding event (e.g. nikah + reception) with separate RSVP flows |
 | G | **Dietary / notes field** | Add optional dietary preference or notes field to RSVP form |
 | H | **Email confirmation** | Send guest a confirmation email via Supabase Edge Function + Resend |
-| I | **Seat count on guest page** | Show "X people coming so far" social proof counter on the invitation page |
 
 ---
 
