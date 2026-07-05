@@ -138,3 +138,29 @@
     animation: fadeInUp 0.6s ease-out both;
   }
 }
+
+/* ------------------------------------------------------------
+ * Google Places UI Kit theming (gmp-place-autocomplete, etc.)
+ * The widget exposes --gmp-mat-color-* CSS custom properties for
+ * theming. Wire these to our existing shadcn tokens so the widget
+ * follows our site's manual dark/light toggle, rather than only
+ * the OS-level prefers-color-scheme.
+ * ------------------------------------------------------------ */
+gmp-place-autocomplete {
+  --gmp-mat-color-surface: var(--popover);
+  --gmp-mat-color-on-surface: var(--popover-foreground);
+  --gmp-mat-color-on-surface-variant: var(--muted-foreground);
+  --gmp-mat-color-primary: var(--primary);
+  --gmp-mat-color-outline-decorative: var(--border);
+  --gmp-mat-color-neutral-container: var(--accent);
+  --gmp-mat-color-on-neutral-container: var(--accent-foreground);
+  --gmp-mat-font-family: var(--font-sans);
+  /* Match shadcn's rounded corners instead of the widget's default shape. */
+  --gmp-button-border-radius: var(--radius-lg);
+  --gmp-card-border-radius: var(--radius-lg);
+  --gmp-dialog-border-radius: var(--radius-lg);
+  color-scheme: light;
+}
+.dark gmp-place-autocomplete {
+  color-scheme: dark;
+}

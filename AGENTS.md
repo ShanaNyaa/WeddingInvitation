@@ -14,9 +14,9 @@ A private wedding invitation web app. Guests view the invitation and RSVP using 
 
 | Layer | Technology | Folder |
 |-------|-----------|--------|
-| Frontend | Vite + React.js (TypeScript) | `Frontend/` |
+| Frontend | Vite + React 19 (TypeScript) | `Frontend/` |
 | Routing | React Router v6 | `Frontend/src/App.tsx` |
-| Styling | Tailwind CSS v4 | `Frontend/src/` |
+| Styling | Tailwind CSS v4 + shadcn/ui | `Frontend/src/` |
 | API Client | `fetch`-based (`api.ts`) | `Frontend/src/lib/api.ts` |
 | Auth | Supabase Auth (proxied through backend) | `Backend/src/routes/auth.js` |
 | Backend API | Express.js (Node.js) | `Backend/src/` |
@@ -36,21 +36,23 @@ WeddingInvitation/
 │   ├── sprint-3/             # Invitation content editor
 │   ├── sprint-4/             # Express backend API
 │   ├── sprint-5/             # TypeScript migration + Tailwind v4 + shadcn prerequisites
-│   └── sprint-6/             # shadcn/ui integration + dark/light theme toggle
-├── .env.local                 # VITE_API_URL, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (never commit)
+│   ├── sprint-6/             # shadcn/ui integration + dark/light theme toggle
+│   ├── sprint-7/             # UI modernisation + responsive design
+│   └── sprint-8/             # Guest experience essentials (countdown, venue map, FAQ, etc.)
+├── .env.local                 # VITE_API_URL, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, VITE_GOOGLE_MAPS_API_KEY (never commit)
 ├── .env.local.example
 ├── Backend/
 │   ├── Dockerfile
 │   ├── package.json
 │   ├── src/
 │   │   ├── index.js           # Express app entry point (port 8080)
-│   │   ├── lib/supabase.js    # Service-role Supabase client
+│   │   ├── lib/supabase.js    # Service-role Supabase client + Storage upload helper
 │   │   ├── middleware/auth.js # JWT Bearer middleware
 │   │   └── routes/
 │   │       ├── public.js      # /api/invitation, /api/rsvp/*
 │   │       ├── auth.js        # /api/auth/*
-│   │       └── admin.js       # /api/admin/* (all protected)
-│   └── supabase/migrations/  # 001–005 SQL files (run once in Supabase SQL editor)
+│   │       └── admin.js       # /api/admin/* (all protected: keys, rsvps, invitation, faqs, upload)
+│   └── supabase/migrations/  # 001–006 SQL files (run once in Supabase SQL editor)
 └── Frontend/
     ├── Dockerfile
     ├── index.html             # includes blocking script to apply dark class before React mounts
@@ -59,13 +61,15 @@ WeddingInvitation/
     ├── vite.config.ts
     └── src/
         ├── App.tsx            # BrowserRouter + Routes
-        ├── index.css          # Tailwind v4 + shadcn CSS variable theme tokens
+        ├── index.css          # Tailwind v4 + shadcn CSS variable theme tokens + gmp-place-autocomplete theming
         ├── vite-env.d.ts      # Vite env type declarations
         ├── hooks/
         │   └── useTheme.ts    # dark/light toggle — reads localStorage, toggles `dark` on <html>
         ├── lib/
         │   ├── api.ts             # ← ALL backend calls go through here only (typed)
-        │   └── keyUtils.ts        # generateSecretKey() (now also in backend)
+        │   ├── keyUtils.ts        # generateSecretKey() (now also in backend)
+        │   ├── eventDateTime.ts   # KL (+08:00) event start/end helper
+        │   └── calendar.ts        # Google Calendar link + .ics builder
         ├── pages/
         │   ├── GuestPage.tsx
         │   ├── AdminLoginPage.tsx
@@ -74,13 +78,22 @@ WeddingInvitation/
             ├── ProtectedRoute.tsx
             ├── ui/                # shadcn/ui primitives (auto-generated, do not hand-edit)
             │   └── (button, input, label, card, badge, alert, alert-dialog,
-            │      table, tabs, textarea, separator, sonner)
+            │      table, tabs, textarea, separator, sonner, accordion, switch)
             ├── admin/
             │   ├── InviteKeysPanel.tsx
             │   ├── RsvpsPanel.tsx
-            │   └── EditInvitationPanel.tsx
+            │   ├── EditInvitationPanel.tsx
+            │   ├── FaqPanel.tsx
+            │   ├── ImageUpload.tsx
+            │   └── VenuePicker.tsx     # Google Places PlaceAutocompleteElement
             └── guest/
-                └── RsvpSection.tsx
+                ├── RsvpSection.tsx
+                ├── CountdownTimer.tsx
+                ├── VenueMap.tsx
+                ├── AddToCalendar.tsx
+                ├── EAngpaoSection.tsx
+                ├── FaqSection.tsx
+                └── GoingCounter.tsx
 ```
 
 ## Backend API (Express)
@@ -102,6 +115,11 @@ Base URL: `http://localhost:8080` (dev) — set via `VITE_API_URL` in `.env.loca
 | GET | `/api/admin/rsvps` | Bearer | All RSVPs grouped by key |
 | GET | `/api/admin/invitation` | Bearer | Get invitation content |
 | PUT | `/api/admin/invitation` | Bearer | Update invitation content |
+| GET | `/api/admin/faqs` | Bearer | List all FAQs (incl. hidden) |
+| POST | `/api/admin/faqs` | Bearer | Create FAQ |
+| PUT | `/api/admin/faqs/:id` | Bearer | Update FAQ (question/answer/sort_order/is_visible) |
+| DELETE | `/api/admin/faqs/:id` | Bearer | Delete FAQ |
+| POST | `/api/admin/upload` | Bearer | Upload image (multer → Supabase Storage `invitation-assets`) |
 
 ## Routes
 
@@ -114,14 +132,15 @@ Base URL: `http://localhost:8080` (dev) — set via `VITE_API_URL` in `.env.loca
 
 ## Database (Supabase)
 
-Three tables with RLS enabled. See `PROJECT_BRIEF.md` section 4 for full column list.
+Four tables with RLS enabled. See `PROJECT_BRIEF.md` section 4 for full column list.
 
-- **`invitation_content`** — single row (id=1); all editable fields for the guest page
+- **`invitation_content`** — single row (id=1); all editable fields for the guest page, incl. venue coords/place_id, event start/end times, DuitNow QR/note, going-count toggle
 - **`invite_keys`** — one row per family group (family_name, secret_key, seat_limit, seats_used, is_active)
 - **`rsvp_guests`** — one row per registered attendee (invite_key_id FK, full_name, phone_number)
+- **`faqs`** — one row per FAQ (question, answer, sort_order, is_visible); anon can `SELECT` only visible rows
 - **RPC `register_guests(uuid, jsonb)`** — atomic guest insert + seat counter; callable by anon role
 
-## Current State (2026-06-06)
+## Current State (2026-07-05)
 
 All sprints complete and verified end-to-end. App is fully functional locally, not yet deployed.
 
@@ -133,11 +152,13 @@ All sprints complete and verified end-to-end. App is fully functional locally, n
 | 4 | Express backend API — frontend no longer calls Supabase directly | ✅ Done |
 | 5 | TypeScript migration + Tailwind v4 + `@` alias — shadcn/ui prerequisites | ✅ Done |
 | 6 | shadcn/ui integration (all panels converted) + dark/light theme toggle | ✅ Done |
+| 7 | UI modernisation + responsive design (hero redesign, mobile layout, admin polish) | ✅ Done |
+| 8 | Guest experience essentials (countdown, venue map + directions, add-to-calendar, DuitNow e-angpao, FAQ, going counter, admin venue picker) + React 19 upgrade | ✅ Done |
 
 **Next priorities** (see `PROJECT_BRIEF.md` section 8 for full backlog):
 1. Production deployment (Vercel/Netlify + live Supabase)
-2. Hero image upload to Supabase Storage
-3. Wedding aesthetic polish (custom fonts, animations)
+2. Hero image upload via the existing generic upload route (already built in Sprint 8)
+3. Sprint 9 — RSVP decline flow + analytics dashboard + CSV export
 
 ## Code Style
 
@@ -150,6 +171,7 @@ All sprints complete and verified end-to-end. App is fully functional locally, n
 - Key generation happens server-side in `Backend/src/routes/admin.js`
 - Phone validation: `^1[0-9]{8,9}$` client-side display; server validates before storing as `+60XXXXXXXXX`
 - Admin JWT stored in `localStorage` (`wedding_admin_token` + `wedding_admin_email`); cleared on logout or 401
+- React 19: `ref` can be passed as a plain prop on function components — no `forwardRef` needed for new components
 
 ## Build & Dev
 
@@ -183,5 +205,5 @@ App runs at `http://localhost:5173` with Vite HMR via volume mount.
 ## Security
 
 - Never expose the Supabase service-role key on the frontend
-- RLS is enabled on all three tables — anon role has minimum required permissions only
+- RLS is enabled on all four tables (plus the `invitation-assets` Storage bucket) — anon role has minimum required permissions only
 - Validate all user inputs at the database level (constraints, RPC logic), not only in the UI

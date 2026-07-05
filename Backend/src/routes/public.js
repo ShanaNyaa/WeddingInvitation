@@ -9,12 +9,35 @@ const PHONE_REGEX = /^1[0-9]{8,9}$/
 router.get('/invitation', async (req, res) => {
   const { data, error } = await supabase
     .from('invitation_content')
-    .select('couple_names,event_date,event_time,venue_name,venue_address,story_blurb,hero_image_url')
+    .select(
+      'couple_names,event_date,event_time,venue_name,venue_address,story_blurb,hero_image_url,' +
+      'venue_lat,venue_lng,venue_place_id,event_start_time,event_end_time,duitnow_qr_url,angpao_note,show_going_count'
+    )
     .eq('id', 1)
     .single()
 
   if (error) return res.status(500).json({ error: 'Failed to load invitation' })
-  res.json(data)
+
+  // Visible FAQs, ordered.
+  const { data: faqs } = await supabase
+    .from('faqs')
+    .select('id,question,answer,sort_order')
+    .eq('is_visible', true)
+    .order('sort_order', { ascending: true })
+
+  const payload = { ...data, faqs: faqs || [] }
+
+  // Only expose the going count when the couple has opted in.
+  if (data.show_going_count) {
+    const { count } = await supabase
+      .from('rsvp_guests')
+      .select('*', { count: 'exact', head: true })
+    payload.going_count = count ?? 0
+  } else {
+    payload.going_count = null
+  }
+
+  res.json(payload)
 })
 
 // POST /api/rsvp/validate

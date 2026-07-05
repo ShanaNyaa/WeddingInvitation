@@ -5,6 +5,7 @@ import { useTheme } from '../hooks/useTheme'
 import InviteKeysPanel from '../components/admin/InviteKeysPanel'
 import RsvpsPanel from '../components/admin/RsvpsPanel'
 import EditInvitationPanel from '../components/admin/EditInvitationPanel'
+import FaqPanel from '../components/admin/FaqPanel'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Button } from '@/components/ui/button'
 import { Toaster } from '@/components/ui/sonner'
@@ -47,6 +48,7 @@ export default function AdminDashboard() {
             <TabsTrigger value="invite-keys">Invite Keys</TabsTrigger>
             <TabsTrigger value="rsvps">RSVPs</TabsTrigger>
             <TabsTrigger value="edit-invitation">Edit Invitation</TabsTrigger>
+            <TabsTrigger value="faq">FAQ</TabsTrigger>
           </TabsList>
           <TabsContent value="invite-keys">
             <InviteKeysPanel />
@@ -56,6 +58,9 @@ export default function AdminDashboard() {
           </TabsContent>
           <TabsContent value="edit-invitation">
             <EditInvitationPanel />
+          </TabsContent>
+          <TabsContent value="faq">
+            <FaqPanel />
           </TabsContent>
         </Tabs>
       </main>
